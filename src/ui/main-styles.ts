@@ -3331,7 +3331,7 @@ export class MainStyles {
 				},
 				".fab-position": {
 					position: "fixed",
-					right: px(size.spacing_16),
+					"inset-inline-end": px(size.spacing_16),
 					bottom: px(size.spacing_16),
 				},
 				".mb-small-line-height": {
