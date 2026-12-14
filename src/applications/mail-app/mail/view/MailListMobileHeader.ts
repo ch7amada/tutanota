@@ -71,7 +71,7 @@ export class MailListMobileHeader implements Component<MailListMobileHeaderAttrs
 					},
 				},
 				[
-					m(".flex-grow.flex.col.items-start.min-width-0.pl-16", [
+					m(".flex-grow.flex.col.items-start.min-width-0", { style: { paddingInlineStart: px(size.spacing_16) } }, [
 						m(
 							".title-s-emphasized.text-ellipsis.align-self-stretch",
 							{ style: { color: theme.on_surface_variant } },

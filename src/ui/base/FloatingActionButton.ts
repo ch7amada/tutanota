@@ -62,10 +62,10 @@ export class FloatingActionButton implements Component<FloatingActionButtonAttrs
 				{
 					style: {
 						maxWidth: collapsed ? "0" : px(200),
-						marginLeft: collapsed ? "0" : px(size.spacing_12),
+						marginInlineStart: collapsed ? "0" : px(size.spacing_12),
 						opacity: collapsed ? "0" : "1",
 						whiteSpace: "nowrap",
-						transition: springTransition("default_spatial", "max-width", "margin-left", "opacity"),
+						transition: springTransition("default_spatial", "max-width", "margin-inline-start", "opacity"),
 					},
 				},
 				lang.getTranslationText(text),

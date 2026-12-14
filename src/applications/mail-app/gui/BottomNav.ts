@@ -93,14 +93,14 @@ export class BottomNav implements Component<Attrs> {
 						style: { fill: selected ? theme.on_secondary_container : theme.on_surface_variant },
 					}),
 				),
-				m("span.label-m.text-ellipsis", label),
+				m("span.label-m.text-ellipsis.limit-width", label),
 			],
 		)
 	}
 }
 
 function indicatorTransform(index: number): string {
-	return `translateX(${index * 100}%)`
+	return `translateX(calc(${index * 100}% * var(--nav-direction, 1)))`
 }
 
 function getBottomNavItems(): BottomNavItem[] {

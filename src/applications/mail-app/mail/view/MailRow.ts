@@ -169,7 +169,8 @@ export class MailRow implements VirtualRow<Mail> {
 		return m(
 			SelectableRowContainer,
 			{
-				class: "items-center pt-12 pb-12 pl-4 pr-16",
+				class: "items-center pt-12 pb-12 gap-8",
+				style: { paddingInline: `${px(size.spacing_4)} ${px(size.spacing_16)}` },
 				onSelectedChangeRef: (changer) => {
 					this.selectionSetter = changer
 				},
@@ -179,7 +180,7 @@ export class MailRow implements VirtualRow<Mail> {
 			},
 			[
 				m(
-					".flex.items-center.justify-center.no-shrink.state-bg.mr-8",
+					".flex.items-center.justify-center.no-shrink.state-bg",
 					{
 						role: "checkbox",
 						tabindex: "0",

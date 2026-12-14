@@ -1958,9 +1958,11 @@ export class MainStyles {
 				// M3 Expressive navigation bar (BottomNav): no divider, surface_container, pill indicator behind the active icon
 				".bottom-nav-bar": {
 					"border-top": "none",
+					"padding-top": 0,
 					"background-color": theme.surface_container,
 				},
 				".bottom-nav-item": {
+					"min-height": px(component_size.bottom_nav_bar),
 					"padding-top": px(size.spacing_4 + 2),
 					gap: px(size.spacing_4),
 					"min-width": 0,
@@ -1987,8 +1989,11 @@ export class MainStyles {
 				},
 				".bottom-nav-indicator": {
 					top: px(size.spacing_4 + 2),
-					left: 0,
+					"inset-inline-start": 0,
 					"pointer-events": "none",
+				},
+				".bottom-nav-indicator:dir(rtl)": {
+					"--nav-direction": -1,
 				},
 				".bottom-nav-indicator-pill": {
 					width: px(component_size.bottom_nav_indicator_width),
