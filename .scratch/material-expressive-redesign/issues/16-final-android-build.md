@@ -32,3 +32,7 @@ The early Android test build (old ticket 06) was dropped on 2026-10-30: the user
 - Android SDK is at `~/Android/Sdk`; `app-android/local.properties` was repointed to it.
 - Build (same as before, new paths): `source ~/emsdk/emsdk_env.sh; export PATH="$HOME/emsdk/upstream/bin:$HOME/Android/Sdk/platform-tools:$PATH" ANDROID_HOME=$HOME/Android/Sdk JAVA_HOME="$(mise where java)"; export PATH="$JAVA_HOME/bin:$PATH"; source ~/.tuta-keystore/env.sh; LANG=en_US.UTF-8 node android prod -b release`
 - The node test suite needs `LANG=en_US.UTF-8` on this machine (default `de_DE` breaks PriceUtilsTest's `Intl.NumberFormat` assertions).
+
+2026-12-14 release rebuild (after merging upstream `master` through `fbd47dcbee` / v376.261210.1 + RTL alignment fixes):
+- Audited all Material 3 Expressive components after the upstream merge; all 4 TypeScript projects (`mail`, `calendar`, `drive`, `test`) and all 5,531 unit tests passed.
+- Built signed APK with the same `~/.tuta-keystore/tutanota-redesign.jks` keystore (SHA-256 `65b318fd...`, upgrades `redesign-371.261123.0` in-place): `artifacts/app-android/tutanota-app-tutao-release-376.261210.1.apk`.
