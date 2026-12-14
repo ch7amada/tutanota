@@ -1,12 +1,10 @@
 import m from "mithril"
-import { Const } from "@tutao/app-env"
 import { createSwitchAccountTypePostIn, SwitchAccountTypeService_POST } from "@tutao/entities/sys"
 import { elementIdToId } from "@tutao/meta"
 import { MobilePaymentResultType } from "@tutao/native-bridge/generatedIpc/enums"
 import { BadGatewayError, PreconditionFailedError } from "@tutao/rest-client/error"
 import { assertNotNull, base64ExtToBase64, base64ToUint8Array } from "@tutao/utils"
 import { AccountType, isExternalPaymentMethod, PaymentMethodType, PlanType } from "../../../entities/sys/Utils"
-import { ClientDetector } from "../../../platform-kit/app-env/boot/ClientDetector"
 import { Dialog } from "../../../ui/base/Dialog"
 import { ExternalLink } from "../../../ui/base/ExternalLink"
 import { showProgressDialog } from "../../../ui/dialogs/ProgressDialog"
@@ -14,6 +12,7 @@ import { lang } from "../../../ui/utils/LanguageViewModel"
 import { MobilePaymentError } from "../api/common/error/MobilePaymentError"
 import { locator } from "../api/main/CommonLocator"
 import type { PaymentDetailsModel } from "./PaymentDetailsModel"
+import { updatePaymentData } from "./utils/PaymentUtils"
 import {
 	externalStorePlanName,
 	getPreconditionFailedPaymentMsg,
@@ -21,8 +20,13 @@ import {
 	UpgradeType,
 	waitUntilCustomerInfoPlanTypeIsCorrect,
 } from "./utils/SubscriptionUtils"
+import { TutanotaConstants } from "@tutao/app-env"
+import { ClientDetectorSingleton } from "../../../platform-kit/app-env/boot/ClientDetector"
 
-type SubscriptionCheckoutData = Pick<PaymentDetailsModel, "options" | "paymentData" | "customer" | "upgradeType"> & { targetPlanType: PlanType }
+type SubscriptionCheckoutData = Pick<
+	PaymentDetailsModel,
+	"options" | "paymentData" | "invoiceData" | "accountingInfo" | "customer" | "price" | "upgradeType"
+> & { targetPlanType: PlanType }
 
 export async function upgrade(data: SubscriptionCheckoutData, referralCode: string | null = null): Promise<boolean> {
 	if (isExternalPaymentMethod(data.paymentData.paymentMethod)) {
@@ -37,16 +41,32 @@ async function upgradeWithTuta(data: SubscriptionCheckoutData, referralCode: str
 		accountType: AccountType.PAID,
 		customer: null,
 		plan: data.targetPlanType,
-		date: Const.CURRENT_DATE,
+		date: TutanotaConstants.Const.CURRENT_DATE,
 		referralCode,
 		specialPriceUserSingle: null,
 		surveyData: null,
-		app: ClientDetector.get().isCalendarApp() ? SubscriptionApp.Calendar : SubscriptionApp.Mail,
+		app: ClientDetectorSingleton.clientDetector.isCalendarApp() ? SubscriptionApp.Calendar : SubscriptionApp.Mail,
 	})
 
 	try {
-		await showProgressDialog("pleaseWait_msg", locator.serviceExecutor.execute(SwitchAccountTypeService_POST, serviceData, null))
-		return true
+		return await showProgressDialog(
+			"pleaseWait_msg",
+			(async () => {
+				const saved = await updatePaymentData(
+					data.options.paymentInterval(),
+					data.invoiceData,
+					{ paymentMethod: data.paymentData.paymentMethod, creditCardData: null },
+					data.invoiceData.country,
+					data.upgradeType === UpgradeType.Signup,
+					data.price?.rawPrice ?? null,
+					assertNotNull(data.accountingInfo),
+				)
+				if (!saved) return false
+
+				await locator.serviceExecutor.execute(SwitchAccountTypeService_POST, serviceData, null)
+				return true
+			})(),
+		)
 	} catch (e) {
 		const signupMessage = data.upgradeType === UpgradeType.Signup ? " " + lang.get("accountWasStillCreated_msg") : ""
 		if (e instanceof PreconditionFailedError) {

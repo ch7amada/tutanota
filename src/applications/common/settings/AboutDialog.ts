@@ -2,23 +2,40 @@ import m, { Children, Component, Vnode } from "mithril"
 import { Button, ButtonType } from "../../../ui/base/Button.js"
 import { showUserError } from "../misc/ErrorHandlerImpl.js"
 import { locator } from "../api/main/CommonLocator.js"
-import { InfoLink } from "../../../ui/utils/LanguageViewModel.js"
+import { InfoLink, lang } from "../../../ui/utils/LanguageViewModel.js"
 import { newMailEditorFromTemplate } from "../../mail-app/mail/editor/MailEditor.js"
 import { UserError } from "../api/main/UserError.js"
 import { clientInfoString, getLogAttachments } from "../misc/ErrorReporter.js"
 import { ExternalLink } from "../../../ui/base/ExternalLink.js"
 import { px, size } from "../../../ui/size.js"
 import { prepareLogContent, showLogsDialog } from "../gui/LogDialogUtils"
-import { ClientDetector } from "../../../platform-kit/app-env/boot/ClientDetector"
-import { EnvProvider } from "@tutao/app-env"
 import { getTutaLogoSvg } from "../../../ui/base/Logo"
 import { theme } from "../../../ui/theme"
+import { isKeyPressed } from "../../../ui/utils/KeyManager"
+import { Keys } from "../../../ui/utils/KeyboardKeys"
+import { LegacyPrivatePlans, NewPersonalPlans } from "../../../entities/sys/Utils"
+import { EnvProviderSingleton, TabIndex } from "@tutao/app-env"
+import { ClientDetectorSingleton } from "../../../platform-kit/app-env/boot/ClientDetector"
 
 interface AboutDialogAttrs {
 	onShowSetupWizard: () => unknown
 }
 
 export class AboutDialog implements Component<AboutDialogAttrs> {
+	private showRateUsLink = false
+
+	async oninit(): Promise<void> {
+		if (!locator.logins.isInternalUserLoggedIn()) return
+
+		try {
+			const plan = await locator.logins.getUserController().getPlanType()
+			this.showRateUsLink = NewPersonalPlans.some((personalPlan) => personalPlan === plan) || LegacyPrivatePlans.includes(plan)
+			m.redraw()
+		} catch (error) {
+			console.warn("Could not determine the account plan for the About dialog", error)
+		}
+	}
+
 	view(vnode: Vnode<AboutDialogAttrs>): Children {
 		return m(".flex.col", [
 			m(".center.mt-16", "Powered by"),
@@ -47,6 +64,24 @@ export class AboutDialog implements Component<AboutDialogAttrs> {
 					isCompanySite: false,
 					class: "mlr-12 mt-16",
 				}),
+
+				this.showRateUsLink &&
+					m(
+						"a.underline",
+						{
+							href: "#",
+							class: "mlr-12 mt-16",
+							// Allow keyboard usage in modals etc.
+							tabindex: TabIndex.Default,
+							onkeydown: (e: KeyboardEvent) => {
+								if (isKeyPressed(e.key, Keys.RETURN)) {
+									e.stopPropagation()
+								}
+							},
+							onclick: async () => (await import("../ratings/UserSatisfactionUtils")).scheduleSatisfactionDialog(),
+						},
+						lang.getTranslation("rateUs_action").text,
+					),
 			]),
 			m(".flex.justify-center.selectable.flex-wrap", [
 				m("p.center.mt-16.mlr-12", `v${env.versionNumber}`),
@@ -55,7 +90,7 @@ export class AboutDialog implements Component<AboutDialogAttrs> {
 			]),
 			this.logsLink(),
 			// wrap it in a div so that it's not filling the whole width
-			EnvProvider.get().isApp()
+			EnvProviderSingleton.envProvider.isApp()
 				? m(
 						"",
 						m(Button, {
@@ -69,7 +104,7 @@ export class AboutDialog implements Component<AboutDialogAttrs> {
 	}
 
 	logsLink(): Children {
-		if (ClientDetector.get().isMailApp()) {
+		if (ClientDetectorSingleton.clientDetector.isMailApp()) {
 			// Sending logs opens a mail editor, we only want to do this in an app that handles mail
 			return this.sendLogsLink()
 		} else {

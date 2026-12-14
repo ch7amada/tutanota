@@ -1,5 +1,5 @@
 import m, { Children } from "mithril"
-import { ApprovalStatus, Const, EnvProvider, PaymentSetup } from "@tutao/app-env"
+import { ApprovalStatus, EnvProvider, PaymentSetup, EnvProviderSingleton, TutanotaConstants } from "@tutao/app-env"
 import { GENERATED_MAX_ID, getEtId, idToElementId } from "@tutao/meta"
 import { assertNotNull, base64ExtToBase64, base64ToUint8Array, downcast, getDayShifted, neverNull, promiseMap, stringToBase64 } from "@tutao/utils"
 import { InfoLink, lang, TranslationKey } from "../../../../ui/utils/LanguageViewModel"
@@ -66,7 +66,7 @@ import { MobilePaymentsFacade } from "@tutao/native-bridge/generatedIpc/types"
 import { MobilePaymentSubscriptionOwnership } from "@tutao/native-bridge/generatedIpc/enums"
 import { NotFoundError } from "@tutao/rest-client/error"
 import { theme } from "../../../../ui/theme"
-import { TitleSection } from "../../../../ui/TitleSection"
+import { TitledCard } from "../../../../ui/TitledCard"
 import { px } from "../../../../ui/size"
 import { SubscriptionStateCard, SubscriptionStateCardAttrs, SubscriptionStatus } from "../../subscription/components/SubscriptionStateCard"
 import { SubscriptionPaidFeaturesCard } from "../../subscription/components/SubscriptionPaidFeaturesCard"
@@ -77,18 +77,16 @@ import { PrimaryButton, SecondaryButton } from "../../../../ui/base/buttons/Vari
 import { showSubscriptionCancellationDialog } from "./SubscriptionCancellationDialog"
 import { showProgressDialog } from "../../../../ui/dialogs/ProgressDialog"
 import { MobilePaymentError } from "../../api/common/error/MobilePaymentError"
-import { isEventHappyMoment, showUserSatisfactionDialogAfterUpgrade } from "../../ratings/UserSatisfactionUtils"
+import { shouldShowSatisfactionDialog, showUserSatisfactionDialogAfterUpgrade } from "../../ratings/UserSatisfactionUtils"
 import { EntityUpdateData, isUpdateForTypeRef } from "../../../../platform-kit/instance-pipeline/utils/EntityUpdateUtils"
 import { SubscriptionStateCellAttrs } from "../../subscription/components/SubscriptionStateCell"
 import { MessageBanner } from "../../../../ui/base/MessageBanner"
 import { shouldOfferSubscriptionRevocation } from "./RevocationEligibility"
-import { ClientDetector } from "../../../../platform-kit/app-env/boot/ClientDetector"
 import { UpdatableSettingsViewer } from "../Interfaces"
 import { openExternalSubscriptionPage, showDowngradeOrResubscribeDialog } from "../../misc/SubscriptionDialogs"
 import { InfoIconAttrs } from "../../../../ui/base/InfoIcon"
-import { showUserUpgradedDeclinedDialog } from "../../ratings/UserUpgradedDeclinedDialog"
-import { deviceConfig } from "../../misc/DeviceConfig"
-import { getCurrentDate } from "../../../mail-app/mail/MailUtils"
+import { showPostUpgradeFeedbackDialog } from "../../ratings/UserUpgradedDeclinedDialog"
+import { ClientDetectorSingleton } from "../../../../platform-kit/app-env/boot/ClientDetector"
 
 EnvProvider.assertMainOrNode()
 export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
@@ -112,6 +110,7 @@ export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
 	private _lastBooking: Booking | null = null
 	private _orderAgreement: OrderProcessingAgreement | null = null
 	private currentPlanType: PlanType | null = null
+	private currentPlanConfiguration: PlanConfiguration | null = null
 	private _shownSatisfactionDialog = false
 	private upgradeView: UpgradeViewAttrs | null = null
 
@@ -120,13 +119,15 @@ export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
 	}
 
 	constructor(private readonly mobilePaymentsFacade: MobilePaymentsFacade | null) {
-		locator.logins
-			.getUserController()
-			.getPlanType()
-			.then((currentPlanType) => {
+		const userController = locator.logins.getUserController()
+
+		userController.getPlanType().then((currentPlanType) => {
+			userController.getPlanConfig().then((currentPlanConfiguration) => {
 				this.currentPlanType = currentPlanType
+				this.currentPlanConfiguration = currentPlanConfiguration
 				m.redraw()
 			})
+		})
 
 		this.view = (): Children => {
 			if (this.upgradeView) {
@@ -142,7 +143,7 @@ export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
 				[
 					m(
 						".flex.col.gap-32",
-						m(TitleSection, {
+						m(TitledCard, {
 							icon: Icons.TrophyOutline,
 							title: lang.getTranslationText("adminSubscription_label"),
 							subTitle: lang.getTranslationText("subscriptionSettingsSubtitle_label"),
@@ -256,8 +257,9 @@ export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
 		const booking = this._lastBooking
 		const accountingInfo = this._accountingInfo
 		const planType = this.currentPlanType
+		const planConfiguration = this.currentPlanConfiguration
 
-		if (booking == null || accountingInfo == null || planType == null) {
+		if (booking == null || accountingInfo == null || planType == null || planConfiguration == null) {
 			return
 		}
 		const currentStateSubscription = this.getCurrentStateOfSubscription(booking)
@@ -340,6 +342,7 @@ export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
 			currentStateSubscription !== "active" &&
 				currentStateSubscription !== "planned" &&
 				m(SubscriptionPaidFeaturesCard, {
+					planConfiguration: planConfiguration,
 					subscriptionStatus: currentStateSubscription,
 				}),
 		]
@@ -363,7 +366,7 @@ export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
 							},
 						},
 						m(DynamicColorSvg, {
-							path: `${EnvProvider.get().getPathPrefix()}/images/leaving-wizard/feature.svg`,
+							path: `${EnvProviderSingleton.envProvider.getPathPrefix()}/images/leaving-wizard/feature.svg`,
 						}),
 					),
 					m("", lang.getTranslationText("subscriptionSettingsFreePlan_label")),
@@ -378,18 +381,17 @@ export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
 					label: "subscriptionSettingsMoreFeatures_action",
 					width: "flex",
 					onclick: async () => {
-						this.handleUpgradeSubscription().then(() => {
-							//Don't show if no plan set and if satisfactionDialog is triggered
-							if (!this._customerInfo?.plan || isEventHappyMoment(getCurrentDate(), deviceConfig)) {
+						this.handleUpgradeSubscription().then(async (upgradeSuccessful: boolean) => {
+							if (await shouldShowSatisfactionDialog(false)) {
 								return
 							}
 							//Check if the customer upgraded in the upgrade dialog
-							if (locator.logins.getUserController().isFreeAccount()) {
-								//Not upgraded
-								void showUserUpgradedDeclinedDialog("DeclineUpgrade")
-							} else {
+							if (upgradeSuccessful) {
 								//Upgraded
-								void showUserUpgradedDeclinedDialog("DidUpgrade")
+								void showPostUpgradeFeedbackDialog("DidUpgrade")
+							} else {
+								//Not upgraded
+								void showPostUpgradeFeedbackDialog("DeclineUpgrade")
 							}
 						})
 					},
@@ -471,7 +473,7 @@ export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
 					".flex.justify-end.gap-8",
 					m(SecondaryButton, {
 						label:
-							EnvProvider.get().getPaymentSetup() === PaymentSetup.Appstore
+							EnvProviderSingleton.envProvider.getPaymentSetup() === PaymentSetup.Appstore
 								? "subscriptionSettingManageSubscription_action"
 								: "subscriptionSettingManageSubscriptionGoogle_action",
 						width: "flex",
@@ -572,21 +574,22 @@ export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
 		}
 	}
 
-	private async handleUpgradeSubscription() {
-		if (EnvProvider.get().getPaymentSetup() !== PaymentSetup.Default) {
+	private async handleUpgradeSubscription(): Promise<boolean> {
+		if (EnvProviderSingleton.envProvider.getPaymentSetup() !== PaymentSetup.Default) {
 			const term = await getExternalSubscriptionError()
 			if (term) {
-				return Dialog.message(term)
+				await Dialog.message(term)
+				return false
 			}
 		}
 
 		const viewModel = await showProgressDialog("pleaseWait_msg", UpgradeViewModel.create(locator.logins))
-		await new Promise<void>((resolve) => {
+		return await new Promise<boolean>((resolve) => {
 			this.upgradeView = {
 				viewModel,
 				onClose: () => {
 					this.upgradeView = null
-					resolve()
+					resolve(viewModel.upgradeSuccessful)
 					m.redraw()
 				},
 			}
@@ -695,9 +698,9 @@ export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
 
 		const isMailSubscription = this._lastBooking?.subscriptionReference.subscriptionApp === SubscriptionApp.Mail
 
-		if (ClientDetector.get().isCalendarApp() && isMailSubscription) {
+		if (ClientDetectorSingleton.clientDetector.isCalendarApp() && isMailSubscription) {
 			return await this.handleAppOpen(SubscriptionApp.Mail)
-		} else if (!ClientDetector.get().isCalendarApp() && !isMailSubscription) {
+		} else if (!ClientDetectorSingleton.clientDetector.isCalendarApp() && !isMailSubscription) {
 			return await this.handleAppOpen(SubscriptionApp.Calendar)
 		}
 
@@ -850,7 +853,9 @@ export class SubscriptionSettingsViewer implements UpdatableSettingsViewer {
 	private async updateStorageField(customer: Customer, customerInfo: CustomerInfo): Promise<void> {
 		const usedStorage = await locator.customerFacade.readUsedCustomerStorage(getEtId(customer))
 		const usedStorageFormatted = formatStorageSize(Number(usedStorage))
-		const totalStorageFormatted = formatStorageSize(getTotalStorageCapacityPerCustomer(customer, customerInfo, this._lastBooking) * Const.MEMORY_GB_FACTOR)
+		const totalStorageFormatted = formatStorageSize(
+			getTotalStorageCapacityPerCustomer(customer, customerInfo, this._lastBooking) * TutanotaConstants.Const.MEMORY_GB_FACTOR,
+		)
 
 		this._storageFieldValue(
 			lang.get("amountUsedOf_label", {

@@ -27,7 +27,7 @@ import {
 	PaymentMethodType,
 	PlanType,
 } from "../../../entities/sys/Utils"
-import { BookingFailureReason, Const, EnvProvider, UnsubscribeFailureReason } from "@tutao/app-env"
+import { BookingFailureReason, EnvProviderSingleton, TutanotaConstants, UnsubscribeFailureReason } from "@tutao/app-env"
 import stream from "mithril/stream"
 import Stream from "mithril/stream"
 import { showProgressDialog } from "../../../ui/dialogs/ProgressDialog"
@@ -36,7 +36,7 @@ import type { CurrentPlanInfo } from "./SwitchSubscriptionDialogModel"
 import { SwitchSubscriptionDialogModel } from "./SwitchSubscriptionDialogModel"
 import { locator } from "../api/main/CommonLocator"
 import { PaymentInterval, PriceAndConfigProvider } from "./utils/PriceUtils"
-import { assertNotNull, base64ExtToBase64, base64ToUint8Array, defer, downcast, last, lazy, noOp } from "@tutao/utils"
+import { assertNotNull, base64ExtToBase64, base64ToUint8Array, defer, downcast, isNull, last, lazy, noOp } from "@tutao/utils"
 import { showSwitchToBusinessInvoiceDataDialog } from "./SwitchToBusinessInvoiceDataDialog.js"
 import { formatNameAndAddress } from "../api/common/utils/CommonFormatter.js"
 import { PrimaryButtonAttrs } from "../../../ui/base/buttons/VariantButtons.js"
@@ -48,6 +48,7 @@ import {
 	PlanTypeToName,
 	shouldShowExternalStorePrices,
 	SubscriptionApp,
+	waitForExternalStorePurchaseConfirmation,
 } from "./utils/SubscriptionUtils.js"
 import { MobilePaymentError } from "../api/common/error/MobilePaymentError.js"
 import { completeUpgradeStage } from "../ratings/UserSatisfactionUtils"
@@ -57,12 +58,12 @@ import { getDiscountDetails } from "./utils/PlanSelectorUtils"
 import { px } from "../../../ui/size"
 import { getUserGroupMemberships } from "../../../platform-kit/network/GroupUtils"
 import { getByAbbreviation } from "../gui/CountryList"
-import { ClientDetector } from "../../../platform-kit/app-env/boot/ClientDetector"
 import { Keys } from "../../../ui/utils/KeyboardKeys"
 import { InvalidDataError, PreconditionFailedError } from "@tutao/rest-client/error"
 import { elementIdToId, GENERATED_MAX_ID } from "@tutao/meta"
 import { getPrivateBusinessSwitchButton, InvoiceData, SubscriptionActionButtons } from "./utils/PaymentUtils"
 import { showManageSubscriptionThroughExternalStoreDialog } from "../misc/SubscriptionDialogs"
+import { ClientDetectorSingleton } from "../../../platform-kit/app-env/boot/ClientDetector"
 
 /**
  * Allows cancelling the subscription (only private use) and switching the subscription to a different paid subscription.
@@ -82,11 +83,10 @@ export async function showSwitchDialog({
 	reason: TranslationKey | null
 }): Promise<void> {
 	const paymentMethod = getPaymentMethodType(accountingInfo)
-	if (paymentMethod == null) {
+	if (isNull(paymentMethod)) {
 		Dialog.message("noPaymentMethodError_msg")
 		return
-	}
-	if (isExternalPaymentMethod(paymentMethod) && !hasMatchingExternalPaymentSetup(paymentMethod)) {
+	} else if (isExternalPaymentMethod(paymentMethod) && !hasMatchingExternalPaymentSetup(paymentMethod)) {
 		await showManageSubscriptionThroughExternalStoreDialog(paymentMethod)
 		return
 	}
@@ -107,7 +107,7 @@ export async function showSwitchDialog({
 	const paymentInterval = stream(parseInt(accountingInfo.paymentInterval)) // always default to yearly
 	const options = { businessUse, paymentInterval }
 	const multipleUsersAllowed = model.multipleUsersStillSupportedLegacy()
-	const isExternalStorePrice = shouldShowExternalStorePrices(accountingInfo)
+	const isExternalStorePrice = shouldShowExternalStorePrices(paymentMethod)
 	const discountDetails = getDiscountDetails(isExternalStorePrice, priceAndConfigProvider)
 
 	if (currentPlanInfo.planType != null && LegacyPlans.includes(currentPlanInfo.planType)) {
@@ -217,15 +217,24 @@ async function doSwitchToPaidPlan(
 	dialog: Dialog,
 	currentPlanInfo: CurrentPlanInfo,
 ) {
-	if (hasMatchingExternalPaymentSetup(getPaymentMethodType(accountingInfo))) {
+	const paymentMethod = getPaymentMethodType(accountingInfo)
+	if (hasMatchingExternalPaymentSetup(paymentMethod)) {
 		const customerIdBytes = base64ToUint8Array(base64ExtToBase64(assertNotNull(locator.logins.getUserController().user.customer)))
 		try {
-			await locator.mobilePaymentsFacade.requestSubscriptionToPlan(
-				externalStorePlanName(targetSubscription),
-				newPaymentInterval,
-				customerIdBytes,
-				currentPlanInfo.subscriptionForeignKey,
+			const confirmed = await showProgressDialog(
+				paymentMethod === PaymentMethodType.AppStore ? "waitingForAppStoreConfirmation_msg" : "waitingForGooglePlayConfirmation_msg",
+				waitForExternalStorePurchaseConfirmation(() =>
+					locator.mobilePaymentsFacade.requestSubscriptionToPlan(
+						externalStorePlanName(targetSubscription),
+						newPaymentInterval,
+						customerIdBytes,
+						currentPlanInfo.subscriptionForeignKey,
+					),
+				),
 			)
+			if (confirmed === false) {
+				await Dialog.message(paymentMethod === PaymentMethodType.AppStore ? "appStoreConfirmationTimeout_msg" : "googlePlayConfirmationTimeout_msg")
+			}
 		} catch (e) {
 			if (e instanceof MobilePaymentError) {
 				console.error("external subscription failed", e)
@@ -412,7 +421,7 @@ export async function handleSwitchAccountPreconditionFailed(customer: Customer, 
 				break
 
 			case UnsubscribeFailureReason.ACTIVE_APPSTORE_SUBSCRIPTION:
-				if (EnvProvider.get().isIOSApp()) {
+				if (EnvProviderSingleton.envProvider.isIOSApp()) {
 					await locator.mobilePaymentsFacade.showSubscriptionConfigView()
 					return false
 				} else {
@@ -437,6 +446,14 @@ export async function handleSwitchAccountPreconditionFailed(customer: Customer, 
 				detailMsg = lang.getTranslationText("noPaymentMethodError_msg")
 				break
 
+			case UnsubscribeFailureReason.HAS_RUNNING_MIGRATIONS:
+				detailMsg = lang.getTranslationText("hasRunningMigrations_msg")
+				break
+
+			case UnsubscribeFailureReason.CUSTOM_SIGNATURE_LIMIT_EXCEEDED:
+				detailMsg = lang.getTranslationText("customSignatureLimitExceeded_msg")
+				break
+
 			default:
 				throw e
 		}
@@ -457,13 +474,13 @@ export async function handleSwitchAccountPreconditionFailed(customer: Customer, 
 export async function tryDowngradePremiumToFree(customer: Customer, currentPlanType: PlanType): Promise<PlanType> {
 	const switchAccountTypeData = createSwitchAccountTypePostIn({
 		accountType: AccountType.FREE,
-		date: Const.CURRENT_DATE,
+		date: TutanotaConstants.Const.CURRENT_DATE,
 		customer: elementIdToId(customer._id),
 		specialPriceUserSingle: null,
 		referralCode: null,
 		plan: PlanType.Free,
 		surveyData: null,
-		app: ClientDetector.get().isCalendarApp() ? SubscriptionApp.Calendar : SubscriptionApp.Mail,
+		app: ClientDetectorSingleton.clientDetector.isCalendarApp() ? SubscriptionApp.Calendar : SubscriptionApp.Mail,
 	})
 	try {
 		await locator.serviceExecutor.execute(SwitchAccountTypeService_POST, switchAccountTypeData, null)
@@ -496,10 +513,12 @@ export async function showConfirmDowngradingToFreeDialog(): Promise<PlanType> {
 	const confirmCancelSubscription = Dialog.confirm("unsubscribeConfirm_msg", "ok_action", () => {
 		return m(
 			".pt-16",
+			m("", lang.getTranslationText("pleaseNote_label")),
 			m("ul.usage-test-opt-in-bullets", [
 				m("li", lang.get("importedMailsWillBeDeleted_label")),
-				m("li", lang.get("accountWillBeDeactivatedIn6Month_label")),
 				m("li", lang.get("accountWillHaveLessStorage_label")),
+				m("li", lang.get("loseAccessTutaDrive_label")),
+				m("li", lang.get("accountWillBeDeactivatedIn6Month_label")),
 			]),
 		)
 	})
@@ -552,12 +571,12 @@ async function switchSubscription(targetSubscription: PlanType, dialog: Dialog, 
 		const postIn = createSwitchAccountTypePostIn({
 			accountType: AccountType.PAID,
 			plan: targetSubscription,
-			date: Const.CURRENT_DATE,
+			date: TutanotaConstants.Const.CURRENT_DATE,
 			referralCode: null,
 			customer: elementIdToId(customer._id),
 			specialPriceUserSingle: null,
 			surveyData: null,
-			app: ClientDetector.get().isCalendarApp() ? SubscriptionApp.Calendar : SubscriptionApp.Mail,
+			app: ClientDetectorSingleton.clientDetector.isCalendarApp() ? SubscriptionApp.Calendar : SubscriptionApp.Mail,
 		})
 
 		try {

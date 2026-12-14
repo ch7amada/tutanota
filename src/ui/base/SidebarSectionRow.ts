@@ -4,9 +4,9 @@ import { getDrawerItemColors, isNavButtonSelected, NavButton, NavButtonAttrs, Na
 import { ClickHandler, contextDropdown, DropData } from "./GuiUtils"
 import type { MaybeTranslation } from "../utils/LanguageViewModel"
 import { assertNotNull } from "../../platform-kit/utils"
-import { ClientDetector } from "../../platform-kit/app-env/boot/ClientDetector"
 import { IconButton, IconButtonAttrs } from "./IconButton"
 import { DropdownButtonAttrs } from "./Dropdown"
+import { ClientDetectorSingleton } from "../../platform-kit/app-env/boot/ClientDetector"
 
 export interface SidebarSectionRowAttrs {
 	icon: AllIcons
@@ -86,7 +86,7 @@ export class SidebarSectionRow implements Component<SidebarSectionRowAttrs> {
 					}),
 				),
 				m(NavButton, navButtonAttrs),
-				attrs.alwaysShowMoreButton || (!ClientDetector.get().isMobileDevice() && this.hovered)
+				attrs.alwaysShowMoreButton || (!ClientDetectorSingleton.clientDetector.isMobileDevice() && this.hovered)
 					? m(IconButton, {
 							...attrs.moreButton,
 							click: (event, dom) => {

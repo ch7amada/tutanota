@@ -46,10 +46,14 @@ import de.tutao.tutashared.IdTuple
 import de.tutao.tutashared.ipc.CalendarOpenAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 const val TAG = "AgendaWidget"
+const val DAYS_IN_WIDGET = 7
+const val DAYS_TO_LOAD_FROM_SERVER = DAYS_IN_WIDGET + 1
 
 class Agenda : GlanceAppWidget() {
 	override val stateDefinition: GlanceStateDefinition<*> = WidgetStateDefinition()
@@ -116,12 +120,12 @@ class Agenda : GlanceAppWidget() {
 
 	@Composable
 	fun WidgetBody(data: WidgetUIState, userId: String?) {
+		val containerPadding = Dimensions.Spacing.space_16.dp
+
 		Column(
 			modifier = GlanceModifier.padding(
-				top = Dimensions.Spacing.space_16.dp,
-				start = Dimensions.Spacing.space_16.dp,
-				end = Dimensions.Spacing.space_16.dp,
-				bottom = 0.dp
+				start = containerPadding,
+				end = containerPadding,
 			).background(GlanceTheme.colors.background).fillMaxSize().appWidgetBackground()
 				.cornerRadius(20.dp),
 		) {
@@ -144,7 +148,7 @@ class Agenda : GlanceAppWidget() {
 				}
 
 				is WidgetUIState.Available -> {
-					val hasEvents = data.daysAndEvents.any { it.isNotEmpty() }
+					val hasEvents = data.daysAndEvents.isNotEmpty()
 
 					val onNewEvent = openCalendarEditor(LocalContext.current, userId)
 
@@ -152,7 +156,8 @@ class Agenda : GlanceAppWidget() {
 						ScrollableDaysList(
 							data,
 							onNewEvent = onNewEvent,
-							userId
+							userId,
+							containerPadding
 						)
 					} else {
 						EmptyStateUI(onNewEvent, userId)
@@ -176,10 +181,11 @@ class Agenda : GlanceAppWidget() {
 	@Preview(widthDp = 250, heightDp = 600)
 	@Composable
 	fun AgendaPreviewWithOnlyAllDays() {
-		val daysAndEvents: Array<List<UIEvent>> =
-			arrayOf(listOf(), listOf(), listOf(), listOf(), listOf(), listOf(), listOf())
+		val currentDay = LocalDate.now()
+		val daysAndEvents: MutableMap<LocalDate, MutableList<UIEvent>> =
+			mutableMapOf()
 
-		daysAndEvents[0] = listOf(
+		daysAndEvents[currentDay] = mutableListOf(
 			UIEvent(
 				"previewCalendar",
 				IdTuple("", ""),
@@ -192,7 +198,7 @@ class Agenda : GlanceAppWidget() {
 			)
 		)
 
-		daysAndEvents[2] = listOf(
+		daysAndEvents[currentDay.plus(2, ChronoUnit.DAYS)] = mutableListOf(
 			UIEvent(
 				"previewCalendar",
 				IdTuple("", ""),
@@ -209,7 +215,7 @@ class Agenda : GlanceAppWidget() {
 		GlanceTheme(colors = AppTheme.colors) {
 			WidgetBody(
 				WidgetUIState.Available(
-					daysAndEvents = daysAndEvents,
+					daysAndEvents = mutableMapOf()
 				),
 				""
 			)
@@ -223,10 +229,11 @@ class Agenda : GlanceAppWidget() {
 	@Composable
 	fun AgendaPreviewWithNormalAndAllDayEvents() {
 
-		val daysAndEvents: Array<List<UIEvent>> =
-			arrayOf(listOf(), listOf(), listOf(), listOf(), listOf(), listOf(), listOf())
+		val currentDay = LocalDate.now()
+		val daysAndEvents: MutableMap<LocalDate, MutableList<UIEvent>> =
+			mutableMapOf()
 
-		daysAndEvents[0] = listOf(
+		daysAndEvents[currentDay] = mutableListOf(
 			UIEvent(
 				"previewCalendar",
 				IdTuple("", ""),
@@ -260,7 +267,7 @@ class Agenda : GlanceAppWidget() {
 		)
 
 		for (i in 1..10) {
-			daysAndEvents[1] = daysAndEvents[1]!!.plus(
+			daysAndEvents.getOrPut(currentDay.plus(1, ChronoUnit.DAYS)){mutableListOf()}.add(
 				UIEvent(
 					"previewCalendar",
 					IdTuple("", ""),
@@ -274,8 +281,8 @@ class Agenda : GlanceAppWidget() {
 			)
 		}
 
-		daysAndEvents[1] = daysAndEvents[1]!!.plus(
-			listOf(
+		daysAndEvents.getOrPut(currentDay.plus(1, ChronoUnit.DAYS)){mutableListOf()}.addAll(
+			mutableListOf(
 				UIEvent(
 					"previewCalendar",
 					IdTuple("", ""),
@@ -299,7 +306,7 @@ class Agenda : GlanceAppWidget() {
 			)
 		)
 
-		daysAndEvents[2] = listOf(
+		daysAndEvents.getOrPut(currentDay.plus(2, ChronoUnit.DAYS)){mutableListOf()}.addAll( mutableListOf(
 			UIEvent(
 				"previewCalendar",
 				IdTuple("", ""),
@@ -320,13 +327,11 @@ class Agenda : GlanceAppWidget() {
 				isDisplayedAsAllDay = false,
 				""
 			)
-		)
+		))
 
 		GlanceTheme(colors = AppTheme.colors) {
 			WidgetBody(
-				WidgetUIState.Available(
-					daysAndEvents
-				),
+				WidgetUIState.Available(daysAndEvents),
 				""
 			)
 		}
@@ -337,11 +342,11 @@ class Agenda : GlanceAppWidget() {
 	@Preview(widthDp = 250, heightDp = 400)
 	@Composable
 	fun AgendaPreviewWithoutAllDays() {
+		val currentDay = LocalDate.now()
+		val daysAndEvents: MutableMap<LocalDate, MutableList<UIEvent>> =
+			mutableMapOf()
 
-		val daysAndEvents: Array<List<UIEvent>> =
-			arrayOf(listOf(), listOf(), listOf(), listOf(), listOf(), listOf(), listOf())
-
-		daysAndEvents[0] = listOf(
+		daysAndEvents[currentDay] = mutableListOf(
 			UIEvent(
 				"previewCalendar",
 				IdTuple("", ""),
@@ -354,7 +359,7 @@ class Agenda : GlanceAppWidget() {
 			)
 		)
 
-		daysAndEvents[1] = listOf(
+		daysAndEvents[currentDay.plus(1, ChronoUnit.DAYS)] = mutableListOf(
 			UIEvent(
 				"previewCalendar",
 				IdTuple("", ""),
@@ -378,7 +383,7 @@ class Agenda : GlanceAppWidget() {
 		)
 
 
-		daysAndEvents[2] = listOf(
+		daysAndEvents[currentDay.plus(2, ChronoUnit.DAYS)] = mutableListOf(
 			UIEvent(
 				"previewCalendar",
 				IdTuple("", ""),
@@ -404,7 +409,7 @@ class Agenda : GlanceAppWidget() {
 		GlanceTheme(colors = AppTheme.colors) {
 			WidgetBody(
 				WidgetUIState.Available(
-					daysAndEvents
+					daysAndEvents,
 				),
 				""
 			)
@@ -419,10 +424,11 @@ class Agenda : GlanceAppWidget() {
 	@Composable
 	fun AgendaPreviewNoEventsToday() {
 
-		val daysAndEvents: Array<List<UIEvent>> =
-			arrayOf(listOf(), listOf(), listOf(), listOf(), listOf(), listOf(), listOf())
+		val currentDay = LocalDate.now()
+		val daysAndEvents: MutableMap<LocalDate, MutableList<UIEvent>> =
+			mutableMapOf()
 
-		daysAndEvents[1] = listOf(
+		daysAndEvents[currentDay.plus(1, ChronoUnit.DAYS)] = mutableListOf(
 			UIEvent(
 				"previewCalendar",
 				IdTuple("", ""),
@@ -445,7 +451,7 @@ class Agenda : GlanceAppWidget() {
 			)
 		)
 
-		daysAndEvents[2] = listOf(
+		daysAndEvents[currentDay.plus(2, ChronoUnit.DAYS)] = mutableListOf(
 			UIEvent(
 				"previewCalendar",
 				IdTuple("", ""),
@@ -471,7 +477,7 @@ class Agenda : GlanceAppWidget() {
 		GlanceTheme(colors = AppTheme.colors) {
 			WidgetBody(
 				WidgetUIState.Available(
-					daysAndEvents
+					daysAndEvents,
 				),
 				""
 			)
@@ -483,13 +489,12 @@ class Agenda : GlanceAppWidget() {
 	@Preview(widthDp = 200, heightDp = 400)
 	@Composable
 	fun AgendaPreviewNoEvents() {
-		val daysAndEvents: Array<List<UIEvent>> =
-			arrayOf(listOf(), listOf(), listOf(), listOf(), listOf(), listOf(), listOf())
+
 
 		GlanceTheme(colors = AppTheme.colors) {
 			WidgetBody(
 				WidgetUIState.Available(
-					daysAndEvents
+					mutableMapOf(),
 				),
 				""
 			)

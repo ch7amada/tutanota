@@ -1,12 +1,5 @@
 import { deviceConfig } from "../misc/DeviceConfig.js"
-import {
-	completeEvaluationStage,
-	completeTriggerStage,
-	createEvent,
-	evaluateRatingEligibility,
-	isEventHappyMoment,
-	TriggerType,
-} from "./UserSatisfactionUtils.js"
+import { completeEvaluationStage, completeTriggerStage, createEvent, shouldShowSatisfactionDialog, TriggerType } from "./UserSatisfactionUtils.js"
 import { MultiPageDialog } from "../../../ui/dialogs/MultiPageDialog.js"
 import { EvaluationPage } from "./pages/EvaluationPage.js"
 import m from "mithril"
@@ -20,19 +13,23 @@ import { lang } from "../../../ui/utils/LanguageViewModel.js"
 import Stream from "mithril/stream"
 import { SupportDialogState } from "../support/SupportDialog.js"
 import { showSnackBar } from "../../../ui/base/SnackBar.js"
-import { ClientDetector } from "../../../platform-kit/app-env/boot/ClientDetector.js"
-import { windowFacade } from "../misc/WindowFacade.js"
-import { EnvProvider, TUTA_MAIL_APP_STORE_URL, TUTA_MAIL_GOOGLE_PLAY_URL } from "@tutao/app-env"
-import { isEmpty, noOp } from "@tutao/utils"
+import { WindowFacadeSingleton } from "../misc/WindowFacade.js"
+import { EnvProviderSingleton, TutanotaConstants } from "@tutao/app-env"
+import { noOp } from "@tutao/utils"
 import { Dialog } from "../../../ui/base/Dialog.js"
 import { createUserSettingsGroupRoot, SupportCategory, SupportTopic } from "@tutao/entities/tutanota"
-import { getCurrentDate } from "../../mail-app/mail/MailUtils"
 import { locator } from "../api/main/CommonLocator.js"
 import { showProgressDialog } from "../../../ui/dialogs/ProgressDialog.js"
+import { ImageWithOptionsDialog } from "../../../ui/dialogs/ImageWithOptionsDialog.js"
+import { px } from "../../../ui/size.js"
+import { ClientDetectorSingleton } from "../../../platform-kit/app-env/boot/ClientDetector"
 
-export type UserSatisfactionDialogPage = "evaluation" | "dissatisfaction" | "rateUs" | "supportTuta" | "suggestion" | "contactSupport"
+export type UserSatisfactionDialogPage = "evaluation" | "dissatisfaction" | "rateUs" | "thankYou" | "supportTuta" | "suggestion" | "contactSupport"
 
-export async function showUserSatisfactionDialog(triggerType: TriggerType): Promise<void> {
+export async function showUserSatisfactionDialog(
+	triggerType: TriggerType,
+	initialPage: "evaluation" | "suggestion" = triggerType === "ManualFeedback" || triggerType === "DriveBeta" ? "suggestion" : "evaluation",
+): Promise<void> {
 	const { ContactSupportPage } = await import("../support/pages/ContactSupportPage.js")
 	if (triggerType !== "ManualFeedback" && locator.logins.getUserController().userSettingsGroupRoot.satisfactionDialogDisabled) {
 		return
@@ -56,7 +53,7 @@ export async function showUserSatisfactionDialog(triggerType: TriggerType): Prom
 	}
 
 	const dialog = new MultiPageDialog<UserSatisfactionDialogPage>(
-		triggerType !== "ManualFeedback" ? "evaluation" : "suggestion",
+		initialPage,
 		(dialog, navigateToPage, goBack) => ({
 			evaluation: {
 				content: m(EvaluationPage, {
@@ -98,6 +95,24 @@ export async function showUserSatisfactionDialog(triggerType: TriggerType): Prom
 			rateUs: {
 				content: m(RateUsPage, { triggerType, dialog }),
 			},
+			thankYou: {
+				content: m(ImageWithOptionsDialog, {
+					image: `${EnvProviderSingleton.envProvider.getPathPrefix()}/images/dynamic-color-svg/rate-us.svg`,
+					imageStyle: { maxWidth: px(320) },
+					titleText: "ratingGooglePlay_title",
+					messageText: () => {
+						const linkText = lang.getTranslationText("ratingBusinessContactLinkText_msg")
+						const message = lang.getTranslation("ratingBusinessContact_msg", {
+							"{link}": `<a href="https://tuta.com/business/contact" target="_blank" rel="noopener noreferrer" class="underline">${linkText}</a>`,
+						})
+						return m.trust(message.text)
+					},
+					mainActionText: "close_alt",
+					mainActionClick: () => dialog.close(),
+					subActionText: null,
+					subActionClick: noOp,
+				}),
+			},
 			dissatisfaction: {
 				content: m(DissatisfactionPage, {
 					dialog,
@@ -122,25 +137,18 @@ export async function showUserSatisfactionDialog(triggerType: TriggerType): Prom
 				title: "Feedback",
 				content: m(SuggestionPage, { dialog, triggerType }),
 				leftAction:
-					triggerType !== "ManualFeedback"
+					initialPage === "evaluation"
 						? {
 								label: "back_action",
 								type: ButtonType.Secondary,
 								click: () => goBack(),
 							}
 						: undefined,
-				rightAction:
-					triggerType !== "ManualFeedback"
-						? {
-								label: "notNow_label",
-								type: ButtonType.Secondary,
-								click: () => dialog.close(),
-							}
-						: {
-								label: "close_alt",
-								type: ButtonType.Secondary,
-								click: () => dialog.close(),
-							},
+				rightAction: {
+					label: initialPage === "evaluation" ? "notNow_label" : "close_alt",
+					type: ButtonType.Secondary,
+					click: () => dialog.close(),
+				},
 			},
 			contactSupport: {
 				content: m(ContactSupportPage, {
@@ -157,7 +165,7 @@ export async function showUserSatisfactionDialog(triggerType: TriggerType): Prom
 				leftAction: { type: ButtonType.Secondary, click: () => goBack(), label: "back_action", title: "back_action" },
 			},
 		}),
-		windowFacade,
+		WindowFacadeSingleton.windowFacade,
 	).getDialog()
 
 	dialog.show()
@@ -169,13 +177,7 @@ export async function showUserSatisfactionDialog(triggerType: TriggerType): Prom
 export async function handleRatingByEvent(triggerType: TriggerType) {
 	createEvent(deviceConfig)
 
-	const disallowReasons = await evaluateRatingEligibility(getCurrentDate(), deviceConfig, EnvProvider.get().isApp())
-
-	if (!isEmpty(disallowReasons)) {
-		return
-	}
-
-	if (isEventHappyMoment(getCurrentDate(), deviceConfig)) {
+	if (await shouldShowSatisfactionDialog(EnvProviderSingleton.envProvider.isApp())) {
 		void showUserSatisfactionDialog(triggerType)
 	}
 }
@@ -185,10 +187,15 @@ function onSupportRequestSend(dialog: Dialog) {
 
 	void showSnackBar({
 		message: "ratingSupportContactedSnackbar_msg",
-		button: ClientDetector.get().isCalendarApp()
+		button: ClientDetectorSingleton.clientDetector.isCalendarApp()
 			? {
 					label: lang.makeTranslation("", "Get Tuta Mail"),
-					click: () => windowFacade.openLink(EnvProvider.get().isIOSApp() ? TUTA_MAIL_APP_STORE_URL : TUTA_MAIL_GOOGLE_PLAY_URL),
+					click: () =>
+						WindowFacadeSingleton.windowFacade.openLink(
+							EnvProviderSingleton.envProvider.isIOSApp()
+								? TutanotaConstants.TUTA_MAIL_APP_STORE_URL
+								: TutanotaConstants.TUTA_MAIL_GOOGLE_PLAY_URL,
+						),
 				}
 			: {
 					label: "ok_action",

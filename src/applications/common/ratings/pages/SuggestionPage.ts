@@ -8,12 +8,12 @@ import { px } from "../../../../ui/size.js"
 import { showSnackBar } from "../../../../ui/base/SnackBar.js"
 import { lang } from "../../../../ui/utils/LanguageViewModel.js"
 import { noOp } from "@tutao/utils"
-import { ClientDetector } from "../../../../platform-kit/app-env/boot/ClientDetector.js"
 import { SURVEY_VERSION_NUMBER } from "../../subscription/LeavingUserSurveyConstants"
 import { DynamicColorSvg } from "../../../../ui/base/DynamicColorSvg.js"
 import { createSurveyData, createSurveyDataPostIn, SurveyService_POST } from "@tutao/entities/sys"
-import { EnvProvider } from "@tutao/app-env"
 import { TriggerType } from "../UserSatisfactionUtils"
+import { ClientDetectorSingleton } from "../../../../platform-kit/app-env/boot/ClientDetector"
+import { EnvProviderSingleton } from "@tutao/app-env"
 
 interface SuggestionPageAttrs {
 	dialog: Dialog
@@ -43,10 +43,11 @@ export class SuggestionPage implements Component<SuggestionPageAttrs> {
 						},
 					},
 					m(DynamicColorSvg, {
-						path: `${EnvProvider.get().getPathPrefix()}/images/dynamic-color-svg/on-your-mind.svg`,
+						path: `${EnvProviderSingleton.envProvider.getPathPrefix()}/images/dynamic-color-svg/on-your-mind.svg`,
 					}),
 				),
-				m(".h3.text-center.pb-8.pt-8", lang.get("ratingSuggestionPage_title")),
+				m(".h3.text-center.pt-8.pb-8", lang.get("ratingSuggestionPage_title")),
+				m(".text-center.pb-8", lang.getTranslationText("feedbackNoReply_msg")),
 			]),
 			m(
 				Card,
@@ -88,13 +89,13 @@ export class SuggestionPage implements Component<SuggestionPageAttrs> {
 				createSurveyDataPostIn({
 					surveyData: createSurveyData({
 						version: SURVEY_VERSION_NUMBER,
-						category: "4", // 4 == "Other"
+						category: "5", // 5 == "Other"
 						details: this.textFieldInput,
 						reason: "33", // 33 == "Provide details"
 						clientVersion: env.versionNumber,
-						clientPlatform: ClientDetector.get().getClientPlatform().valueOf().toString(),
+						clientPlatform: ClientDetectorSingleton.clientDetector.getClientPlatform().valueOf().toString(),
 					}),
-					surveyType: this.triggerType === "ManualFeedback" ? SurveyDataType.MANUAL.toString() : SurveyDataType.SATISFACTION_EVALUATION.toString(),
+					surveyType: this.getSurveyType(),
 				}),
 				null,
 			)
@@ -113,6 +114,14 @@ export class SuggestionPage implements Component<SuggestionPageAttrs> {
 			waitingTime: 300,
 		})
 	}
+	private getSurveyType() {
+		if (this.triggerType === "ManualFeedback") {
+			return SurveyDataType.MANUAL.toString()
+		} else if (this.triggerType === "DriveBeta") {
+			return SurveyDataType.DRIVE_BETA.toString()
+		}
+		return SurveyDataType.SATISFACTION_EVALUATION.toString()
+	}
 }
 
 interface SimpleTextEditorAttrs {
@@ -122,7 +131,7 @@ interface SimpleTextEditorAttrs {
 class SimpleTextEditor implements Component<SimpleTextEditorAttrs> {
 	view(vnode: Vnode<SimpleTextEditorAttrs>) {
 		return m("textarea.tutaui-text-field", {
-			style: { "field-sizing": "content", resize: "none", "min-height": px(250) },
+			style: { "field-sizing": "content", resize: "none", "min-height": px(200) },
 			placeholder: lang.get("ratingSuggestion_placeholder"),
 			oninput: (event: InputEvent) => {
 				const target = event.target
@@ -143,4 +152,5 @@ export enum SurveyDataType {
 	UPGRADED = 5,
 	DECLINED = 6,
 	MANUAL = 7,
+	DRIVE_BETA = 8,
 }

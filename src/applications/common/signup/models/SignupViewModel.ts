@@ -1,5 +1,5 @@
 import m from "mithril"
-import { EnvProvider, PaymentSetup } from "@tutao/app-env"
+import { EnvProvider, PaymentSetup, EnvProviderSingleton } from "@tutao/app-env"
 import { InfoLink, lang, Translation, TranslationKey } from "../../../../ui/utils/LanguageViewModel.js"
 import { NewAccountData, ReferralData } from "../../subscription/UpgradeSubscriptionWizard"
 import stream from "mithril/stream"
@@ -22,7 +22,7 @@ import {
 	getWebsiteLangFromParams,
 	stringToSubscriptionType,
 } from "../../misc/LoginUtils"
-import { FeatureListProvider, SelectedSubscriptionOptions, UpgradePriceType } from "../../subscription/FeatureListProvider"
+import { SelectedSubscriptionOptions, UpgradePriceType } from "../../subscription/FeatureListProvider"
 import { MobilePaymentSubscriptionOwnership } from "@tutao/native-bridge/generatedIpc/enums"
 import { PowSolution } from "../../api/common/pow-worker"
 import { SimplifiedCreditCardViewModel } from "../../subscription/SimplifiedCreditCardInputModel"
@@ -55,7 +55,6 @@ export class SignupViewModel implements PlanSelectionModel, PaymentDetailsModel,
 	public upgradeType: UpgradeType
 	public planPrices?: PriceAndConfigProvider
 	public currentPlan: PlanType | null
-	public featureListProvider?: FeatureListProvider
 	public referralData: null | ReferralData
 	public multipleUsersAllowed: boolean
 	public acceptedPlans: AvailablePlanType[] = []
@@ -128,11 +127,17 @@ export class SignupViewModel implements PlanSelectionModel, PaymentDetailsModel,
 			this.nextYearPrice = null
 			return
 		}
-		this.price = this.planPrices!.getSubscriptionPriceWithCurrency(this.options.paymentInterval(), UpgradePriceType.PlanActualPrice, this.targetPlanType)
+		this.price = this.planPrices!.getSubscriptionPriceWithCurrency(
+			this.options.paymentInterval(),
+			UpgradePriceType.PlanActualPrice,
+			this.targetPlanType,
+			this.paymentData.paymentMethod,
+		)
 		const nextYear = this.planPrices!.getSubscriptionPriceWithCurrency(
 			this.options.paymentInterval(),
 			UpgradePriceType.PlanNextYearsPrice,
 			this.targetPlanType,
+			this.paymentData.paymentMethod,
 		)
 		this.nextYearPrice = this.price.rawPrice !== nextYear.rawPrice ? nextYear : null
 	}
@@ -163,12 +168,10 @@ export class SignupViewModel implements PlanSelectionModel, PaymentDetailsModel,
 		const prices = priceDataProvider.getRawPricingData()
 		this.globalCampaignName = prices.globalCampaignName
 		const domainConfig = locator.domainConfigProvider().getCurrentDomainConfig()
-		const featureListProvider = await FeatureListProvider.getInitializedInstance(domainConfig)
 		this.options.businessUse(prices.business)
 
 		this.priceInfoTextId = priceDataProvider.getPriceInfoMessage()
 		this.planPrices = priceDataProvider
-		this.featureListProvider = featureListProvider
 		this.messageBoxMessage = await this.resolveMessageBox()
 		this.firstMonthForFreeOfferActive = prices.firstMonthForFreeForYearlyPlan
 		const bonusMonths = filterInt(prices.bonusMonthsForYearlyPlan)
@@ -177,7 +180,7 @@ export class SignupViewModel implements PlanSelectionModel, PaymentDetailsModel,
 	}
 
 	private async resolveMessageBox(): Promise<Translation | null> {
-		if (EnvProvider.get().getPaymentSetup() !== PaymentSetup.Default) {
+		if (EnvProviderSingleton.envProvider.getPaymentSetup() !== PaymentSetup.Default) {
 			this.options.businessUse(false)
 			const appstoreSubscriptionOwnership = await queryExternalSubscriptionOwnership(null)
 			if (appstoreSubscriptionOwnership === MobilePaymentSubscriptionOwnership.Unknown) {

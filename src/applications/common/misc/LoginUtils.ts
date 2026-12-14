@@ -13,7 +13,7 @@ import {
 	NotFoundError,
 	TooManyRequestsError,
 } from "@tutao/rest-client/error"
-import { ApprovalStatus, CancelledError, EnvProvider, PaymentSetup } from "@tutao/app-env"
+import { ApprovalStatus, CancelledError, EnvProvider, PaymentSetup, EnvProviderSingleton } from "@tutao/app-env"
 import type { ResetAction } from "../login/recover/RecoverLoginDialog"
 import { showProgressDialog } from "../../../ui/dialogs/ProgressDialog"
 import { UserError } from "../api/main/UserError"
@@ -26,8 +26,8 @@ import { LoginState } from "../login/LoginViewModel.js"
 import { showApprovalNeededMessageDialog } from "./ApprovalNeededMessageDialog.js"
 import { Customer } from "@tutao/entities/sys"
 import { AvailablePlans, AvailablePlanType, NewBusinessPlans, PlanType, SubscriptionType } from "../../../entities/sys/Utils"
-
 import { CacheMode } from "../../../platform-kit/instance-pipeline/RestClientOptions"
+import { AccessGoneError } from "@tutao/http-client/error"
 
 function getAccountAgeInMs(customer: Customer) {
 	return new Date().getTime() - generatedIdToTimestamp(elementIdToId(customer._id))
@@ -119,6 +119,12 @@ export function getLoginErrorMessage(error: Error, isExternalLogin: boolean): Ma
 		case AccessDeactivatedError:
 			return "accessDeactivated_msg"
 
+		case AccessGoneError:
+			return "accountErased_label"
+
+		case NotAuthorizedError:
+			return "accessDeactivated_msg"
+
 		case AccessBlockedError:
 			return "loginFailedOften_msg"
 
@@ -155,6 +161,8 @@ export function handleExpectedLoginError<E extends Error>(error: E, handler: (er
 		error instanceof AccessExpiredError ||
 		error instanceof AccessBlockedError ||
 		error instanceof AccessDeactivatedError ||
+		error instanceof AccessGoneError ||
+		error instanceof NotAuthorizedError ||
 		error instanceof TooManyRequestsError ||
 		error instanceof CancelledError ||
 		error instanceof CredentialAuthenticationError ||
@@ -175,6 +183,8 @@ export function getLoginErrorStateAndMessage(error: Error): { errorMessage: Mayb
 		state = LoginState.AccessExpired
 	} else if (error instanceof AccessDeactivatedError) {
 		state = LoginState.AccessDeactivated
+	} else if (error instanceof AccessGoneError) {
+		state = LoginState.AccessGone
 	} else {
 		state = LoginState.UnknownError
 	}
@@ -193,7 +203,7 @@ export function getWebsiteLangFromParams(urlParams: Params): { code: LanguageCod
 }
 
 export function getAvailablePlansFromSubscriptionParameters(params: SubscriptionParameters | null): readonly AvailablePlanType[] {
-	if (EnvProvider.get().getPaymentSetup() === PaymentSetup.None) {
+	if (EnvProviderSingleton.envProvider.getPaymentSetup() === PaymentSetup.None) {
 		// there is no point in returning paid plans if payments are not working.
 		return [PlanType.Free]
 	}

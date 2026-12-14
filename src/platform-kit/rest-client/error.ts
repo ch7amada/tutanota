@@ -6,9 +6,11 @@ import {
 	AccessBlockedError,
 	AccessDeactivatedError,
 	AccessExpiredError,
+	AccessGoneError,
 	BadGatewayError,
 	BadRequestError,
 	ConnectionError,
+	HttpClientError,
 	InsufficientStorageError,
 	InternalServerError,
 	InvalidDataError,
@@ -31,6 +33,7 @@ import {
 export {
 	AccessBlockedError,
 	AccessDeactivatedError,
+	AccessGoneError,
 	AccessExpiredError,
 	BadGatewayError,
 	BadRequestError,
@@ -63,7 +66,7 @@ export function handleRestError(
 	path: Nullable<string> = null,
 	errorId: Nullable<string> = null,
 	precondition: Nullable<string> = null,
-): TutanotaError<string | null> {
+): HttpClientError {
 	const message = `${errorCode}: ${isNotNull(errorId) ? errorId + " " : ""}${isNotNull(precondition) ? precondition + " " : ""}${path}`
 
 	switch (errorCode) {
@@ -99,6 +102,9 @@ export function handleRestError(
 
 		case AccessDeactivatedError.CODE:
 			return new AccessDeactivatedError(message)
+
+		case AccessGoneError.CODE:
+			return new AccessGoneError(message)
 
 		case AccessExpiredError.CODE:
 			return new AccessExpiredError(message)
@@ -140,7 +146,7 @@ export function handleRestError(
 
 export class LoginIncompleteError extends TutanotaError {
 	constructor(message: string) {
-		super("LoginIncompleteError", message, null)
+		super("LoginIncompleteError", message)
 	}
 }
 

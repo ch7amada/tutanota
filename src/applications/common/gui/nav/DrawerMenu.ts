@@ -16,13 +16,11 @@ import { NewsModel } from "../../misc/news/NewsModel.js"
 import { DesktopSystemFacade } from "@tutao/native-bridge/generatedIpc/types"
 import { Styles } from "../../../../ui/styles.js"
 import { IconButton } from "../../../../ui/base/IconButton.js"
-import { EnvProvider, FeatureType, UpgradePromptType } from "@tutao/app-env"
+import { EnvProvider, FeatureType, EnvProviderSingleton, UpgradePromptType } from "@tutao/app-env"
 import { locator } from "../../api/main/CommonLocator"
 import { AccountingInfo, AccountingInfoTypeRef } from "@tutao/entities/sys"
 import { idToElementId } from "@tutao/meta"
-import { PaymentMethodType } from "../../../../entities/sys/Utils"
-import { getCurrentDate } from "../../../mail-app/mail/MailUtils"
-import { deviceConfig } from "../../misc/DeviceConfig"
+import { AccountType, PaymentMethodType } from "../../../../entities/sys/Utils"
 
 export interface DrawerMenuAttrs {
 	logins: LoginController
@@ -55,7 +53,7 @@ export class DrawerMenu implements Component<DrawerMenuAttrs> {
 				isInternalUser && isLoggedIn
 					? m(".news-button", [
 							m(IconButton, {
-								icon: Icons.LightbulbFilled,
+								icon: Icons.NewspaperFilled,
 								label: "news_label",
 								click: () => showNewsDialog(newsModel),
 								colors: ButtonColor.DrawerNav,
@@ -102,21 +100,19 @@ export class DrawerMenu implements Component<DrawerMenuAttrs> {
 							icon: Icons.TrophyFilled,
 							label: "upgradePremium_label",
 							click: async () => {
-								const { isEventHappyMoment } = await import("../../ratings/UserSatisfactionUtils")
-								//Only shown for free user, so check for paid plan is not necessary
-								await showUpgradeDialog(UpgradePromptType.DRAWER_MENU_UPGRADE_BUTTON)
-								//Return if satisfactionDialog is shown
-								if (isEventHappyMoment(getCurrentDate(), deviceConfig)) {
+								const upgradeSuccessful = await showUpgradeDialog(UpgradePromptType.DRAWER_MENU_UPGRADE_BUTTON)
+								const { shouldShowSatisfactionDialog } = await import("../../ratings/UserSatisfactionUtils")
+								//Check if the customer upgraded in the upgrade dialog
+								if (await shouldShowSatisfactionDialog(false)) {
 									return
 								}
-								const { showUserUpgradedDeclinedDialog } = await import("../../ratings/UserUpgradedDeclinedDialog")
-								//Check if the customer upgraded in the upgrade dialog
-								if (logins.getUserController().isFreeAccount()) {
-									//Not upgraded
-									void showUserUpgradedDeclinedDialog("DeclineUpgrade")
-								} else {
+								const { showPostUpgradeFeedbackDialog } = await import("../../ratings/UserUpgradedDeclinedDialog")
+								if (upgradeSuccessful) {
 									//Upgraded
-									void showUserUpgradedDeclinedDialog("DidUpgrade")
+									void showPostUpgradeFeedbackDialog("DidUpgrade")
+								} else {
+									//Not upgraded
+									void showPostUpgradeFeedbackDialog("DeclineUpgrade")
 								}
 							},
 							colors: ButtonColor.DrawerNav,
@@ -139,6 +135,14 @@ export class DrawerMenu implements Component<DrawerMenuAttrs> {
 									label: "keyboardShortcuts_title",
 									click: () => KeyManager.get().openF1Help(true),
 								},
+								customer && customer.type === AccountType.PAID
+									? {
+											icon: Icons.LightbulbFilled,
+											label: "feedbackForUs_label",
+											click: async () =>
+												(await import("../../ratings/UserSatisfactionDialog")).showUserSatisfactionDialog("ManualFeedback"),
+										}
+									: null,
 							],
 						})(e, dom),
 					colors: ButtonColor.DrawerNav,
@@ -178,7 +182,7 @@ export class DrawerMenu implements Component<DrawerMenuAttrs> {
 export function isPartnerEnabled(loginController: LoginController): boolean {
 	return (
 		loginController.isInternalUserLoggedIn() &&
-		EnvProvider.get().isBrowser() &&
+		EnvProviderSingleton.envProvider.isBrowser() &&
 		loginController.isEnabled(FeatureType.SolutionPartner) &&
 		loginController.getUserController().isGlobalAdmin()
 	)

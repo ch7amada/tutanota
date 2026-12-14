@@ -3,7 +3,7 @@ import { isSelectedPrefix } from "../../../ui/base/NavButton.js"
 import { CALENDAR_PREFIX, CONTACTS_PREFIX, DRIVE_PREFIX, MAIL_PREFIX, throttleRoute } from "../../../ui/utils/RouteChange"
 import { FeatureType } from "../../../platform-kit/app-env"
 import { locator } from "../../common/api/main/CommonLocator.js"
-import { isDriveEnabled } from "../../common/misc/DriveUtils"
+import { isDriveSectionAvailable } from "../../common/misc/DriveUtils"
 import { Icons } from "../../../ui/base/icons/Icons"
 import { AllIcons, Icon } from "../../../ui/base/Icon"
 import { theme } from "../../../ui/theme"
@@ -113,7 +113,7 @@ function getBottomNavItems(): BottomNavItem[] {
 	if (internal && !logins.isEnabled(FeatureType.DisableCalendar)) {
 		items.push({ label: "calendar_label", icon: Icons.CalendarFilled, href: CALENDAR_PREFIX })
 	}
-	if (isDriveEnabled(logins)) {
+	if (isDriveSectionAvailable(logins)) {
 		items.push({ label: "driveView_action", icon: Icons.DriveFilled, href: DRIVE_PREFIX })
 	}
 	return items

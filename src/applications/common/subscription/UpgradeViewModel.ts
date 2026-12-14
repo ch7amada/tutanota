@@ -31,6 +31,7 @@ export class UpgradeViewModel implements PlanSelectionModel, PaymentDetailsModel
 	price: OfferPrice | null = null
 	nextYearPrice: OfferPrice | null = null
 	targetPlanType = SignupFlowUsageTestController.getUsageTestVariant() === 1 ? PlanType.Revolutionary : PlanType.Legend
+	upgradeSuccessful: boolean = false
 
 	static async create(logins: LoginController, acceptedPlans: readonly AvailablePlanType[] = NewPaidPlans, msg?: Translation): Promise<UpgradeViewModel> {
 		SignupFlowUsageTestController.invalidateUsageTest()
@@ -71,11 +72,17 @@ export class UpgradeViewModel implements PlanSelectionModel, PaymentDetailsModel
 	}
 
 	updatePrice(): void {
-		this.price = this.planPrices.getSubscriptionPriceWithCurrency(this.options.paymentInterval(), UpgradePriceType.PlanActualPrice, this.targetPlanType)
+		this.price = this.planPrices.getSubscriptionPriceWithCurrency(
+			this.options.paymentInterval(),
+			UpgradePriceType.PlanActualPrice,
+			this.targetPlanType,
+			this.paymentData.paymentMethod,
+		)
 		const nextYear = this.planPrices.getSubscriptionPriceWithCurrency(
 			this.options.paymentInterval(),
 			UpgradePriceType.PlanNextYearsPrice,
 			this.targetPlanType,
+			this.paymentData.paymentMethod,
 		)
 		this.nextYearPrice = this.price.rawPrice !== nextYear.rawPrice ? nextYear : null
 	}

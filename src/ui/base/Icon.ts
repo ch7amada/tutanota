@@ -1,11 +1,11 @@
 import m, { Children, Component, Vnode, VnodeDOM } from "mithril"
 import { theme } from "../theme"
 import type { lazy } from "../../platform-kit/utils"
-import { memoized } from "../../platform-kit/utils"
 import { EnvProvider } from "../../platform-kit/app-env"
 import { Icons } from "./icons/Icons"
 import { px, size } from "../size.js"
 import { LoadingIndicator, LoadingIndicatorAttrs } from "./LoadingIndicator.js"
+import { memoized } from "../utils/memoized"
 
 EnvProvider.assertMainOrNode()
 

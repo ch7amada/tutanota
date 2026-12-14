@@ -1,8 +1,7 @@
-import { EnvProvider } from "@tutao/app-env"
+import { EnvProvider, EnvProviderSingleton } from "@tutao/app-env"
 import { LoginController } from "../api/main/LoginController.js"
 import Stream from "mithril/stream"
 import { locator } from "../api/main/CommonLocator.js"
-import { ClientDetector } from "../../../platform-kit/app-env/boot/ClientDetector"
 import { isSupportVisibilityEnabled, SupportVisibilityMask } from "./SupportVisibilityMask"
 import { MultiPageDialog } from "../../../ui/dialogs/MultiPageDialog"
 import m from "mithril"
@@ -21,11 +20,12 @@ import { Thunk } from "@tutao/utils"
 import { showProgressDialog } from "../../../ui/dialogs/ProgressDialog"
 import { px, size } from "../../../ui/size"
 import { SupportCategory, SupportData, SupportDataTypeRef, SupportTopic } from "@tutao/entities/tutanota"
-import { windowFacade } from "../misc/WindowFacade"
+import { WindowFacadeSingleton } from "../misc/WindowFacade"
 import { Keys } from "../../../ui/utils/KeyboardKeys"
 import { CacheMode, DEFAULT_ENTITY_RESTCLIENT_LOAD_OPTIONS } from "../../../platform-kit/instance-pipeline/RestClientOptions"
 import { idToElementId } from "@tutao/meta"
 import { DataFile } from "../../../entities/tutanota/Utils"
+import { ClientDetectorSingleton } from "../../../platform-kit/app-env/boot/ClientDetector"
 
 EnvProvider.assertMainOrNode()
 
@@ -89,7 +89,7 @@ export async function showSupportDialog(logins: LoginController) {
 	)
 	data.categories = filterCategories(supportData)
 	const isFreeAccount = !locator.logins.getUserController().isPaidAccount()
-	const STATIC_CONTENT_LENGTH = isFreeAccount ? 1 : 2
+	const STATIC_CONTENT_LENGTH = 1
 	const SECTION_BUTTON_PIXEL_HEIGHT = size.core_56 + size.spacing_8
 	const STATIC_CONTENT_PIXEL_HEIGHT = 232
 	// this height allows the static content + all categories to fit on the dialog without scrolling and with perfect
@@ -105,7 +105,6 @@ export async function showSupportDialog(logins: LoginController) {
 				title: lang.get("supportMenu_label"),
 				content: m(SupportLandingPage, {
 					data,
-					dialog,
 					toCategoryDetail: () => {
 						const selectedCategory = data.selectedCategory()
 
@@ -256,7 +255,7 @@ export async function showSupportDialog(logins: LoginController) {
 				},
 			},
 		}),
-		windowFacade,
+		WindowFacadeSingleton.windowFacade,
 		px(dialogHeight),
 	).getDialog()
 
@@ -338,10 +337,10 @@ function filterCategories(supportData: SupportData) {
 			const visibility = Number(topic.visibility)
 
 			const meetsPlatform =
-				(isSupportVisibilityEnabled(visibility, SupportVisibilityMask.TutaCalendarMobile) && ClientDetector.get().isCalendarApp()) ||
-				(isSupportVisibilityEnabled(visibility, SupportVisibilityMask.TutaMailMobile) && ClientDetector.get().isMailApp()) ||
+				(isSupportVisibilityEnabled(visibility, SupportVisibilityMask.TutaCalendarMobile) && ClientDetectorSingleton.clientDetector.isCalendarApp()) ||
+				(isSupportVisibilityEnabled(visibility, SupportVisibilityMask.TutaMailMobile) && ClientDetectorSingleton.clientDetector.isMailApp()) ||
 				(isSupportVisibilityEnabled(visibility, SupportVisibilityMask.DesktopOrWebApp) &&
-					(ClientDetector.get().isDesktopDevice() || EnvProvider.get().isWebClient()))
+					(ClientDetectorSingleton.clientDetector.isDesktopDevice() || EnvProviderSingleton.envProvider.isWebClient()))
 
 			const isFreeAccount = !locator.logins.getUserController().isPaidAccount()
 			const meetsCustomerStatus =

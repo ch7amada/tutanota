@@ -6,17 +6,13 @@ import { Thunk } from "@tutao/utils"
 import { AllIcons, progressIcon } from "../../../../ui/base/Icon.js"
 import { Icons } from "../../../../ui/base/icons/Icons.js"
 import { theme } from "../../../../ui/theme.js"
-import { TitleSection } from "../../../../ui/TitleSection"
-import { windowFacade } from "../../misc/WindowFacade"
-import { showUserSatisfactionDialog } from "../../ratings/UserSatisfactionDialog"
-import { locator } from "../../api/main/CommonLocator"
-import { Dialog } from "../../../../ui/base/Dialog"
+import { WindowFacadeSingleton } from "../../misc/WindowFacade"
+import { TitledCard } from "../../../../ui/TitledCard"
 
 type Props = {
 	data: SupportDialogState
 	toCategoryDetail: Thunk
 	countFaqLinkTrigger: Thunk
-	dialog: Dialog
 }
 
 export class SupportLandingPage implements Component<Props> {
@@ -25,7 +21,6 @@ export class SupportLandingPage implements Component<Props> {
 			data: { categories, selectedCategory },
 			toCategoryDetail,
 			countFaqLinkTrigger,
-			dialog,
 		},
 	}: Vnode<Props>): Children {
 		const visibleCategorySections: Array<SectionButtonAttrs> = categories.map((category) => ({
@@ -36,18 +31,6 @@ export class SupportLandingPage implements Component<Props> {
 				toCategoryDetail()
 			},
 		}))
-		const isFreeAccount = !locator.logins.getUserController().isPaidAccount()
-
-		if (!isFreeAccount) {
-			visibleCategorySections.push({
-				leftIcon: { icon: Icons.LightbulbOutline, title: "emptyString_msg", fill: theme.primary },
-				text: { text: "Have some feedback?", testId: "" },
-				onclick: () => {
-					void showUserSatisfactionDialog("ManualFeedback")
-					dialog.close()
-				},
-			})
-		}
 
 		visibleCategorySections.push({
 			leftIcon: { icon: Icons.QuestionmarkFilled, title: "emptyString_msg", fill: theme.primary },
@@ -55,7 +38,7 @@ export class SupportLandingPage implements Component<Props> {
 			rightIcon: { icon: Icons.OpenOutline, title: "open_action" },
 			onclick: () => {
 				countFaqLinkTrigger()
-				windowFacade.openLink("https://tuta.com/support")
+				WindowFacadeSingleton.windowFacade.openLink("https://tuta.com/support")
 			},
 		})
 
@@ -67,7 +50,7 @@ export class SupportLandingPage implements Component<Props> {
 						m("div", m(".flex-center", progressIcon()), m("p.m-0.mt-8", lang.getTranslationText("loading_msg"))),
 					)
 				: m("", [
-						m(TitleSection, {
+						m(TitledCard, {
 							icon: Icons.ChatbubbleOutline,
 							title: lang.get("supportStartPage_title"),
 							subTitle: lang.get("supportStartPage_msg"),

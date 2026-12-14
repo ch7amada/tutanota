@@ -20,8 +20,8 @@ android {
 		applicationId = "de.tutao.drive"
 		minSdk = 26
 		targetSdk = 36
-		versionCode = 94
-		versionName = "371.261123.0"
+		versionCode = 109
+		versionName = project.properties["de.tutao.versionName"] as String
 
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 	}
@@ -118,9 +118,6 @@ android {
 			"FILE_PROVIDER_AUTHORITY",
 			"\"" + it.manifestPlaceholders["contentProviderAuthority"] + "\""
 		)
-		// keep in sync with src/native/main/NativePushServiceApp.ts
-		it.buildConfigField("String", "SYS_MODEL_VERSION", "\"126\"")
-		it.buildConfigField("String", "TUTANOTA_MODEL_VERSION", "\"86\"")
 		it.buildConfigField("String", "RES_ADDRESS", "\"tutanota\"")
 	}
 

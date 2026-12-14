@@ -1,19 +1,19 @@
 import m, { ClassComponent, ComponentTypes, Vnode } from "mithril"
 import { createWizard, WizardLayoutAttrs } from "../../../ui/base/wizard/Wizard"
 import type { WizardStepComponentAttrs } from "../../../ui/base/wizard/WizardStep"
-import { PlanSelectorPage, PlanSelectorPageAttrs } from "../signup/PlanSelectorPage"
+import { PlanSelectorPage } from "../signup/PlanSelectorPage"
 import InvoiceAndPaymentDataPage from "../signup/InvoiceAndPaymentDataPage"
 import { Dialog, DialogType } from "../../../ui/base/Dialog"
 import { UpgradeViewModel } from "./UpgradeViewModel"
 import { UpgradeConfirmSubscriptionPage } from "./UpgradeConfirmSubscriptionPage"
 import { upgrade } from "./SubscriptionConfirmationUtils"
-import { EnvProvider, PaymentSetup } from "@tutao/app-env"
 import { px } from "../../../ui/size"
 import { DialogHeaderBar } from "../../../ui/base/DialogHeaderBar"
 import { ButtonType } from "../../../ui/base/Button"
 import { Keys } from "../../../ui/utils/KeyboardKeys"
 import { Styles } from "../../../ui/styles"
 import { DefaultAnimationTime } from "../../../ui/animation/Animations"
+import { getVisiblePaymentMethods } from "./utils/PaymentUtils"
 
 export interface UpgradeViewAttrs {
 	viewModel: UpgradeViewModel
@@ -22,12 +22,12 @@ export interface UpgradeViewAttrs {
 	layout?: ComponentTypes<WizardLayoutAttrs<UpgradeViewModel>>
 }
 
-export function showUpgradeDialog(viewModel: UpgradeViewModel, onComplete?: () => void): Promise<void> {
+export function showUpgradeDialog(viewModel: UpgradeViewModel, onComplete?: () => void): Promise<boolean> {
 	const isMobile = Styles.get().isMobileLayout()
-	return new Promise<void>((resolve) => {
+	return new Promise<boolean>((resolve) => {
 		const close = () => {
 			dialog.close()
-			resolve()
+			resolve(viewModel.upgradeSuccessful)
 		}
 		let previousHeight = 0
 		let heightAnimation: Animation | undefined
@@ -98,6 +98,15 @@ const SettingsPlanSelectorPage: m.Component<WizardStepComponentAttrs<UpgradeView
 		m(PlanSelectorPage, {
 			...attrs,
 			forceMobileBusinessLayout: true,
+			selectedPaymentMethod: attrs.ctx.viewModel.paymentData.paymentMethod,
+		}),
+}
+
+const SignupPlanSelector: m.Component<WizardStepComponentAttrs<UpgradeViewModel>> = {
+	view: ({ attrs }) =>
+		m(PlanSelectorPage, {
+			...attrs,
+			selectedPaymentMethod: attrs.ctx.viewModel.paymentData.paymentMethod,
 		}),
 }
 
@@ -115,8 +124,16 @@ export class UpgradeView implements ClassComponent<UpgradeViewAttrs> {
 					ctx.controller.setStepUnreachable(ctx.index)
 					ctx.goPrev()
 				},
-				onPaymentIntervalChanged: () => ctx.viewModel.updatePrice(),
-				onConfirm: () => upgrade(ctx.viewModel),
+				onPaymentIntervalChanged: async () => {
+					ctx.viewModel.updatePrice()
+				},
+				onConfirm: async () => (ctx.viewModel.upgradeSuccessful = await upgrade(ctx.viewModel)),
+				visiblePaymentMethods: getVisiblePaymentMethods({
+					isBusiness: ctx.viewModel.options.businessUse(),
+					isBankTransferAllowed: !ctx.viewModel.firstMonthForFreeOfferActive,
+					accountingInfo: ctx.viewModel.accountingInfo,
+					upgradeType: ctx.viewModel.upgradeType,
+				}).length,
 			}),
 	}
 
@@ -129,7 +146,7 @@ export class UpgradeView implements ClassComponent<UpgradeViewAttrs> {
 				steps: [
 					{
 						title: "Select Plan",
-						content: layout === UpgradeWizardLayout ? SettingsPlanSelectorPage : PlanSelectorPage,
+						content: layout === UpgradeWizardLayout ? SettingsPlanSelectorPage : SignupPlanSelector,
 						onNext: () => viewModel.updatePrice(),
 						onPrev: () => {
 							if (viewModel.options.businessUse() && viewModel.personalPlansAvailable) {
@@ -143,7 +160,16 @@ export class UpgradeView implements ClassComponent<UpgradeViewAttrs> {
 					{
 						title: "Payment",
 						content: InvoiceAndPaymentDataPage,
-						isEnabled: () => EnvProvider.get().getPaymentSetup() === PaymentSetup.Default,
+						onNext: () => viewModel.updatePrice(),
+						isEnabled: () => {
+							const visiblePaymentMethods = getVisiblePaymentMethods({
+								isBusiness: viewModel.options.businessUse(),
+								isBankTransferAllowed: !viewModel.firstMonthForFreeOfferActive,
+								accountingInfo: viewModel.accountingInfo,
+								upgradeType: viewModel.upgradeType,
+							})
+							return visiblePaymentMethods.length > 1
+						},
 					},
 					{ title: "Order Confirmation", content: this.ConfirmationPage },
 				],

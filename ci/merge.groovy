@@ -127,7 +127,7 @@ pipeline {
 				stage("checkout mac m1") {
 					agent {
 						node {
-							label "mac-m1"
+							label "mac-integration"
 							customWorkspace macWorkspace
 						}
 					}
@@ -211,7 +211,7 @@ pipeline {
 				stage("lint swift") {
 					agent {
 						node {
-							label "mac-m1"
+							label "mac-integration"
 							customWorkspace macWorkspace
 						}
 					}
@@ -314,35 +314,7 @@ pipeline {
 						}
 					}
 				}
-				stage("build mail web app") {
-					agent {
-						node {
-							label 'linux'
-							customWorkspace linuxWorkspaceClones[3]
-						}
-					}
-					environment {
-                        PATH = "${LINUX_PATH_PRE}:$PATH"
-                    }
-					steps {
-						sh 'node webapp --disable-minify --app mail'
-					}
-				}
-				stage("build calendar web app") {
-					agent {
-						node {
-							label 'linux'
-							customWorkspace linuxWorkspaceClones[4]
-						}
-					}
-					environment {
-                        PATH = "${LINUX_PATH_PRE}:$PATH"
-                    }
-					steps {
-						sh 'node webapp --disable-minify --app calendar'
-					}
-				}
-				stage("build drive web app") {
+				stage("build web app") {
 					agent {
 						node {
 							label 'linux'
@@ -352,9 +324,23 @@ pipeline {
 					environment {
                         PATH = "${LINUX_PATH_PRE}:$PATH"
                     }
-					steps {
-						sh 'node webapp --disable-minify --app drive'
-					}
+                    stages {
+                        stage("mail") {
+                            steps {
+                                sh 'node webapp release --disable-minify --app mail'
+                            }
+                        }
+                        stage("calendar") {
+                            steps {
+                                sh 'node webapp release --disable-minify --app calendar'
+                            }
+                        }
+                        stage("drive") {
+                            steps {
+                                sh 'node webapp release --disable-minify --app drive'
+                            }
+                        }
+                    } // stages
 				}
 				stage("sdk tests") {
 					agent {
@@ -397,7 +383,7 @@ pipeline {
 				stage("ios tests") {
                     agent {
                         node {
-                            label "mac-m1"
+                            label "mac-integration"
                             customWorkspace macWorkspace
                         }
                     }
